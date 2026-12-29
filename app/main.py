@@ -258,7 +258,8 @@ def _launch_streamlit_subprocess():
 
 def _extract_static_zip():
     """解压 streamlit 静态资源 zip 并强制注入路由"""
-    import sys, os, zipfile, tempfile
+    import sys, os
+    from app.static_assets import extract_assets
 
     if not getattr(sys, 'frozen', False):
         return
@@ -267,15 +268,10 @@ def _extract_static_zip():
     if not os.path.exists(zip_path):
         return
 
-    extract_dir = os.path.join(tempfile.gettempdir(), 'streamlit_static')
-    if not os.path.exists(extract_dir):
-        os.makedirs(extract_dir)
-        with zipfile.ZipFile(zip_path, 'r') as zf:
-            zf.extractall(extract_dir)
-
-    # Patch get_static_dir so Streamlit finds our extracted static files
+    # Keep this instance's private directory alive for the lifetime of the hook.
+    assets = extract_assets(zip_path)
     import streamlit.file_util as fu
-    fu.get_static_dir = lambda: extract_dir
+    fu.get_static_dir = lambda: assets.name
 
     # Patch starlette_static_routes module-level references
     import streamlit.web.server.starlette.starlette_static_routes as ssr
@@ -291,6 +287,7 @@ def _extract_static_zip():
     import streamlit.config as stconfig
     stconfig.set_option('global.developmentMode', False)
     stconfig.set_option('server.headless', True)
+    stconfig.set_option('server.port', 8081)
 
 
 def _run_streamlit_main():
